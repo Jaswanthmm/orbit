@@ -1,0 +1,71 @@
+steps:
+  # 1. Build Backend Image
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['build', '-t', 'gcr.io/$PROJECT_ID/orbit-backend:$COMMIT_SHA', '-f', 'orbit-backend/Dockerfile', 'orbit-backend']
+    id: 'build-backend'
+
+  # 2. Build Frontend Image
+  - name: 'gcr.io/cloud-builders/docker'
+    args: 
+      - 'build'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/orbit-frontend:$COMMIT_SHA'
+      - '--build-arg'
+      - 'VITE_API_URL=$_VITE_API_URL'
+      - '-f'
+      - 'orbit-frontend/Dockerfile'
+      - 'orbit-frontend'
+    id: 'build-frontend'
+
+  # 3. Push Backend Image
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/orbit-backend:$COMMIT_SHA']
+    id: 'push-backend'
+
+  # 4. Push Frontend Image
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/orbit-frontend:$COMMIT_SHA']
+    id: 'push-frontend'
+
+  # 5. Deploy Backend to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'orbit-backend'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/orbit-backend:$COMMIT_SHA'
+      - '--region'
+      - '$_REGION'
+      - '--allow-unauthenticated'
+      - '--set-env-vars'
+      - 'SPRING_PROFILES_ACTIVE=prod'
+      - '--set-secrets'
+      - 'SPRING_DATASOURCE_URL=DB_URL:latest,SPRING_DATASOURCE_USERNAME=DB_USER:latest,SPRING_DATASOURCE_PASSWORD=DB_PASS:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest'
+      - '--add-cloudsql-instances'
+      - '$_CLOUDSQL_INSTANCE'
+    id: 'deploy-backend'
+
+  # 6. Deploy Frontend to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'orbit-frontend'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/orbit-frontend:$COMMIT_SHA'
+      - '--region'
+      - '$_REGION'
+      - '--allow-unauthenticated'
+    id: 'deploy-frontend'
+
+substitutions:
+  _REGION: 'us-central1'
+  _VITE_API_URL: 'https://orbit-backend-run-url.a.run.app/api'
+  _CLOUDSQL_INSTANCE: 'project:region:instance'
+
+images:
+  - 'gcr.io/$PROJECT_ID/orbit-backend:$COMMIT_SHA'
+  - 'gcr.io/$PROJECT_ID/orbit-frontend:$COMMIT_SHA'
