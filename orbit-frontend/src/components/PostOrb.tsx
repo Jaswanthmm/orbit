@@ -2,7 +2,7 @@ import React, { useRef, useState, useMemo, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { ArrowUp, ArrowDown, MessageSquare, X, ArrowLeft } from 'lucide-react';
+import { ArrowUp, ArrowDown, MessageSquare, MessageCircle, Flag, X, ArrowLeft } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 
 interface PostOrbProps {
@@ -95,37 +95,42 @@ export default function PostOrb({ post, position, angle, isFocused, isCommentsOp
   };
 
   const contentRef = useRef<HTMLDivElement>(null);
-  const originalPos = useMemo(() => new THREE.Vector3(...position), [position]);
+  const originalPos = useMemo(() => new THREE.Vector3(position[0], position[1], position[2]), [position[0], position[1], position[2]]);
   const targetPos = useMemo(() => new THREE.Vector3(), []);
   
-  // We no longer need a fixed original rotation, we will billboard to the camera dynamically!
+
 
   // Make the cards animate smoothly between idle 3D arrangement and focused camera view
   useFrame((state, delta) => {
     if (!groupRef.current) return;
 
     if (isFocused) {
-      // Find a position 25 units directly in front of the camera
+      // Find direction directly in front of the camera
       const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(state.camera.quaternion);
-      targetPos.copy(state.camera.position).add(dir.multiplyScalar(25));
       
-      // Lerp position to center
-      groupRef.current.position.lerp(targetPos, delta * 8);
-      // Lerp scale up
-      groupRef.current.scale.lerp(new THREE.Vector3(1.2, 1.2, 1.2), delta * 8);
+      // Keep it proportional to its original distance so it doesn't fly in aggressively from the deep background
+      const originalDist = state.camera.position.distanceTo(originalPos);
+      const targetDist = originalDist * 0.5; // Bring it 50% closer to the camera
+      
+      targetPos.copy(state.camera.position).add(dir.multiplyScalar(targetDist));
+      
+      // Lerp position to center slowly
+      groupRef.current.position.lerp(targetPos, delta * 4);
+      // Scale up when focused (zoom it more)
+      groupRef.current.scale.lerp(new THREE.Vector3(1.6, 1.6, 1.6), delta * 4);
       
       // Perfectly face camera (camera's quaternion makes +Z point at camera)
       const targetRot = state.camera.quaternion.clone();
-      groupRef.current.quaternion.slerp(targetRot, delta * 8);
+      groupRef.current.quaternion.slerp(targetRot, delta * 4);
     } else {
-      // Lerp position back
-      groupRef.current.position.lerp(originalPos, delta * 8);
+      // Lerp position back slowly
+      groupRef.current.position.lerp(originalPos, delta * 4);
       // Lerp scale normal
       const targetScale = hovered ? 1.05 : 1;
-      groupRef.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), delta * 8);
+      groupRef.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), delta * 4);
       
-      // ALWAYS billboard to perfectly face the camera so it is infinitely readable from anywhere!
-      groupRef.current.quaternion.slerp(state.camera.quaternion, delta * 8);
+      // ALWAYS billboard to perfectly face the camera
+      groupRef.current.quaternion.slerp(state.camera.quaternion, delta * 4);
     }
 
     // Handle premium dynamic backface culling
@@ -165,66 +170,68 @@ export default function PostOrb({ post, position, angle, isFocused, isCommentsOp
       <Html 
         transform 
         center 
-        zIndexRange={isFocused ? [1000, 0] : [100, 0]}
+        zIndexRange={[100, 0]}
       >
         <div 
           ref={contentRef} 
+          className="relative flex items-center justify-center"
           style={{ 
             transition: 'opacity 0.1s ease-out, filter 0.4s ease-out',
             filter: `blur(${hovered || isFocused ? 0 : blurAmount}px)`, 
             opacity: hovered || isFocused ? 1 : opacityAmount
           }}
         >
-          {isCommentsOpen ? (
-            <div 
-              className="w-[320px] bg-[#18181b]/95 backdrop-blur-xl border border-white/30 rounded-2xl flex flex-col shadow-[0_0_50px_rgba(255,255,255,0.1)] overflow-hidden animate-fade-in max-h-[400px]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between p-4 border-b border-white/10">
-                <div className="flex items-center gap-2 text-white">
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      closeComments();
-                    }}
-                    className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-white/10 text-white/80 hover:text-white transition-colors"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                  </button>
-                  <h2 className="text-base font-medium">Comments</h2>
-                </div>
+          {/* Comments View */}
+          <div 
+            className={`absolute z-10 w-[320px] h-[450px] bg-[#18181b]/95 backdrop-blur-xl border border-white/30 rounded-2xl flex flex-col shadow-[0_0_50px_rgba(255,255,255,0.1)] overflow-hidden transition-all duration-400 ease-out ${isCommentsOpen ? 'opacity-100 scale-100 pointer-events-auto translate-y-0' : 'opacity-0 scale-95 pointer-events-none translate-y-4'}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between p-4 border-b border-white/10">
+              <div className="flex items-center gap-2 text-white">
                 <button 
                   onClick={(e) => {
                     e.stopPropagation();
                     closeComments();
                   }}
-                  className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-white/10 text-white/60 hover:text-white transition-colors"
+                  className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-white/10 text-white/80 hover:text-white transition-colors"
                 >
-                  <X className="w-4 h-4" />
+                  <ArrowLeft className="w-4 h-4" />
                 </button>
+                <h2 className="text-base font-medium">Comments</h2>
               </div>
-              
-              <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
-                {comments.map((comment, idx) => (
-                  <div key={idx} className="text-white/80 text-sm">
-                    <p className={`text-xs mb-1 ${comment.author === 'You' ? 'text-[#3b82f6]' : 'text-white/50'}`}>{comment.author}</p>
-                    <p>{comment.text}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="p-3 border-t border-white/10 bg-black/20">
-                <input 
-                  type="text" 
-                  placeholder="Add a comment... (Press Enter)" 
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  onKeyDown={handleCommentSubmit}
-                  className="w-full bg-[#18181b] border border-white/10 rounded-full px-4 py-2 text-sm text-white outline-none focus:border-white/30"
-                />
-              </div>
+              <button 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeComments();
+                }}
+                className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-white/10 text-white/60 hover:text-white transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-          ) : (
+            
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+              {comments.map((comment, idx) => (
+                <div key={idx} className="text-white/80 text-sm">
+                  <p className={`text-xs mb-1 ${comment.author === 'You' ? 'text-[#3b82f6]' : 'text-white/50'}`}>{comment.author}</p>
+                  <p>{comment.text}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-3 border-t border-white/10 bg-black/20">
+              <input 
+                type="text" 
+                placeholder="Add a comment... (Press Enter)" 
+                value={newComment}
+                onChange={(e) => setNewComment(e.target.value)}
+                onKeyDown={handleCommentSubmit}
+                className="w-full bg-[#18181b] border border-white/10 rounded-full px-4 py-2 text-sm text-white outline-none focus:border-white/30"
+              />
+            </div>
+          </div>
+
+          {/* Post View */}
             <div 
               onClick={(e) => {
                 e.stopPropagation();
@@ -238,13 +245,13 @@ export default function PostOrb({ post, position, angle, isFocused, isCommentsOp
                 setHovered(false);
                 document.body.style.cursor = 'auto';
               }}
-              className={`relative bg-[#18181b]/80 backdrop-blur-md border text-white rounded-2xl p-5 shadow-2xl w-[280px] transition-all flex-shrink-0 ${
+              className={`relative bg-[#18181b]/80 backdrop-blur-md border text-white rounded-2xl p-5 w-[280px] transition-all duration-400 ease-out flex-shrink-0 ${
                 post.isPromoted 
-                  ? (isFocused ? 'border-purple-400 shadow-[0_0_50px_rgba(168,85,247,0.4)] bg-[#27272a]/95' : 'border-purple-500/50 shadow-[0_0_30px_rgba(168,85,247,0.2)]')
+                  ? (isFocused ? 'border-purple-300 shadow-[0_0_100px_rgba(168,85,247,0.7)] bg-[#27272a]/95' : 'border-purple-500/50 shadow-[0_0_30px_rgba(168,85,247,0.2)]')
                   : ['DATE', 'PARTY', 'TRAFFIC', 'LOST', 'TRAVEL', 'JOBS'].includes(post.categoryName) 
-                  ? (isFocused ? 'border-amber-400 shadow-[0_0_50px_rgba(251,191,36,0.3)] bg-[#27272a]/95' : 'border-amber-500/50 shadow-[0_0_30px_rgba(245,158,11,0.15)]')
-                  : (isFocused ? 'border-white/30 shadow-[0_0_50px_rgba(255,255,255,0.1)] bg-[#27272a]/95' : 'border-white/10')
-              }`}
+                  ? (isFocused ? 'border-amber-300 shadow-[0_0_100px_rgba(251,191,36,0.6)] bg-[#27272a]/95' : 'border-amber-500/50 shadow-[0_0_30px_rgba(245,158,11,0.15)]')
+                  : (isFocused ? 'border-white/80 shadow-[0_0_100px_rgba(255,255,255,0.4)] bg-[#27272a]/95' : 'border-white/40 shadow-2xl')
+              } ${!isCommentsOpen ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-90 pointer-events-none'}`}
             >
             {/* Promoted Badge */}
             {post.isPromoted && (
@@ -252,9 +259,6 @@ export default function PostOrb({ post, position, angle, isFocused, isCommentsOp
                 🚀 PROMOTED
               </div>
             )}
-            
-            {/* Top Right Dot */}
-            <div className="absolute top-4 right-4 w-2 h-2 rounded-full bg-white/80" />
 
             {/* Left Icon (Half outside) */}
             <div className={`absolute -left-5 top-5 w-10 h-10 rounded-full flex items-center justify-center text-xl shadow-lg ${
@@ -301,13 +305,23 @@ export default function PostOrb({ post, position, angle, isFocused, isCommentsOp
                     onCommentClick(post.id);
                   }}
                 >
-                  <MessageSquare className="w-4 h-4" />
+                  <MessageCircle className="w-4 h-4" />
                   <span>{Math.max(post.commentsCount, 3) + (comments.length - 3)}</span>
+                </button>
+                
+                <button 
+                  className="flex items-center ml-auto hover:text-red-400 transition-colors opacity-60 hover:opacity-100"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    alert("Post reported for review.");
+                  }}
+                  title="Report Post"
+                >
+                  <Flag className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
-          </div>
-        )}
+            </div>
         </div>
       </Html>
     </group>

@@ -29,10 +29,12 @@
   }
 
   /* Custom Scrollbar for list views */
-  .hide-scrollbar::-webkit-scrollbar {
+  .hide-scrollbar::-webkit-scrollbar,
+  .custom-scrollbar::-webkit-scrollbar {
     display: none;
   }
-  .hide-scrollbar {
+  .hide-scrollbar,
+  .custom-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
